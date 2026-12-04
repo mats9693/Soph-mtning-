@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sophämtning Mjölby</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101820;color:white;font-family:Arial,sans-serif;text-align:center}
+main{max-width:650px;margin:auto;padding:25px 15px}
+.card{background:#1e2e38;border-radius:22px;padding:24px 12px;margin:20px 0}
+#clock{font-size:38px}
+#temp{font-size:36px;color:#80d8ff}
+#bins{font-size:34px;color:#76e39b}
+#date{font-size:25px}
+.countdown{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.number{font-size:clamp(26px,8vw,48px);font-weight:bold}
+small{color:#b8c6cc}
+.warning{animation:blink 1.5s infinite}
+@keyframes blink{50%{background:#a51e28}}
+@media(prefers-reduced-motion:reduce){.warning{animation:none;background:#a51e28}}
+</style>
+</head>
+<body>
+<main>
+<h1>♻️ Sophämtning</h1>
+<p>Mjölby</p>
+<div id="today"></div>
+<div id="clock"></div>
+<div class="card">
+<small>Utetemperatur</small>
+<div id="temp">Hämtar...</div>
+</div>
+<div class="card" id="pickup">
+<small>Nästa sophämtning</small>
+<p id="date"></p>
+<p id="bins"></p>
+<div class="countdown">
+<div><div class="number" id="days">0</div><small>Dagar</small></div>
+<div><div class="number" id="hours">0</div><small>Timmar</small></div>
+<div><div class="number" id="minutes">0</div><small>Minuter</small></div>
+<div><div class="number" id="seconds">0</div><small>Sekunder</small></div>
+</div>
+<p id="status"></p>
+</div>
+<small>Ordinarie schema. Helgdagsändringar kontrolleras inte automatiskt. Hämtningstid 06:00 är preliminär.</small>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const zone="Europe/Stockholm";
+const base=Date.UTC(2026,11,16);
+const day=86400000;
+function stockholmDate(d){
+const p=new Intl.DateTimeFormat("sv-SE",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(d);
+const get=t=>Number(p.find(x=>x.type===t).value);
+return Date.UTC(get("year"),get("month")-1,get("day"));
+}
+function pickupTime(d){
+const guess=new Date(d+6*3600000);
+const h=Number(new Intl.DateTimeFormat("sv-SE",{timeZone:zone,hour:"2-digit",hourCycle:"h23"}).format(guess));
+return new Date(+guess-(h-6)*3600000);
+}
+function update(){
+const now=new Date();
+el("today").textContent=now.toLocaleDateString("sv-SE",{timeZone:zone,weekday:"long",year:"numeric",month:"long",day:"numeric"});
+el("clock").textContent=now.toLocaleTimeString("sv-SE",{timeZone:zone});
+let n=Math.floor((stockholmDate(now)-base)/(14*day));
+let target=pickupTime(base+n*14*day);
+if(target<=now){n++;target=pickupTime(base+n*14*day)}
+el("date").textContent=target.toLocaleDateString("sv-SE",{timeZone:zone,weekday:"long",day:"numeric",month:"long",year:"numeric"});
+el("bins").textContent=n%2!==0?"🗑️ Kärl 1 och 2":"🗑️ Kärl 2";
+const s=Math.max(0,Math.floor((target-now)/1000));
+el("days").textContent=Math.floor(s/86400);
+el("hours").textContent=Math.floor(s/3600)%24;
+el("minutes").textContent=Math.floor(s/60)%60;
+el("seconds").textContent=s%60;
+el("pickup").classList.toggle("warning",s<86400);
+el("status").textContent=s<86400?"Dags att ställa ut soptunnan!":"Tid kvar till hämtning";
+}
+async function weather(){
+try{
+const r=await fetch("https://api.open-meteo.com/v1/forecast?latitude=58.33&longitude=15.13&current=temperature_2m&timezone=Europe%2FStockholm");
+if(!r.ok)throw Error();
+const data=await r.json();
+el("temp").textContent=data.current.temperature_2m.toLocaleString("sv-SE")+" °C";
+}catch{el("temp").textContent="Ej tillgänglig"}
+}
+update();weather();
+setInterval(update,1000);
+setInterval(weather,600000);
+</script>
+</body>
+</html>
